@@ -1,0 +1,3 @@
+Project rebuilt to visually follow the uploaded landing-page reference.
+The reference image is used as a cropped campus/football backdrop asset, while all forms, copy, icons, buttons and dashboard UI are live HTML/React.
+Complete final test cases and verify MySQL conflict handling before academic submission.
