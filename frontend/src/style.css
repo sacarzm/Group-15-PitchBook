@@ -328,6 +328,18 @@ h1,h2,p{margin-top:0}.auth-card h1{font:800 clamp(30px,3.1vw,39px)/1.16 'Manrope
 .page-table-toolbar{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:12px;color:#7486a0;font-size:11px}
 .page-table-toolbar .booking-search{width:min(100%,290px);margin:0}
 .page-table-card .upcoming-table{min-width:650px}
+.admin-booking-table{min-width:900px!important}
+.admin-requester{display:flex;flex-direction:column;gap:3px}
+.admin-requester strong{color:#162e50;font-size:9px}
+.admin-requester small{color:#7788a0;font-size:8px}
+.booking-review-actions{display:flex;gap:5px}
+.booking-review-actions button{min-height:27px;display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:0 7px;border:0;border-radius:6px;color:#fff;font-size:8px;font-weight:800;cursor:pointer}
+.booking-review-actions button:disabled{opacity:.55;cursor:wait}
+.confirm-booking{background:#13834d}
+.confirm-booking:hover{background:#0d6b3d}
+.reject-booking{background:#bd3434}
+.reject-booking:hover{background:#9e2525}
+.reviewed-label{color:#8190a6;font-size:8px}
 .notification-list{display:grid;gap:10px}
 .notification-item{display:flex;align-items:center;gap:13px;padding:15px}
 .notification-mark{width:38px;height:38px;flex:0 0 auto;display:grid;place-items:center;border-radius:50%;background:#fff3d4;color:#c88900}

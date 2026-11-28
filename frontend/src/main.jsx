@@ -11,7 +11,8 @@ const sectionPaths = {
   'My Bookings': '/bookings',
   'Booking History': '/history',
   Notifications: '/notifications',
-  Profile: '/profile'
+  Profile: '/profile',
+  'Booking Requests': '/admin/bookings'
 }
 function sectionForPath(path) {
   return Object.keys(sectionPaths).find(section => sectionPaths[section] === path) || 'Dashboard'
@@ -53,6 +54,13 @@ function mapBookingRow(row) {
     createdAt:row.created_at
   }
 }
+function mapAdminBookingRow(row) {
+  return {
+    ...mapBookingRow(row),
+    requester:row.user_name,
+    email:row.user_email
+  }
+}
 function Brand() {
   return <div className="brand">
     <img className="crest" src="/upsa-logo.png" alt="UPSA logo"/>
@@ -70,6 +78,7 @@ function App() {
   const [token, setToken] = useState(localStorage.getItem('pitchbook_token') || '')
   const [user, setUser] = useState(JSON.parse(localStorage.getItem('pitchbook_user') || 'null'))
   const [bookings, setBookings] = useState([])
+  const [adminBookings, setAdminBookings] = useState([])
   const [pitches, setPitches] = useState([])
   const [dataLoading, setDataLoading] = useState(false)
   const [query, setQuery] = useState('')
@@ -78,6 +87,7 @@ function App() {
   useEffect(() => {
     if (!token) {
       setBookings([])
+      setAdminBookings([])
       setPitches([])
       setDataLoading(false)
       return
@@ -87,12 +97,14 @@ function App() {
       setDataLoading(true)
       try {
         const headers = {Authorization: `Bearer ${token}`}
-        const [bookingRows, pitchRows] = await Promise.all([
+        const [bookingRows, pitchRows, adminRows] = await Promise.all([
           apiRequest('/bookings', {headers}),
-          apiRequest('/pitches')
+          apiRequest('/pitches'),
+          user?.role==='admin' ? apiRequest('/admin/bookings', {headers}) : Promise.resolve([])
         ])
         if (!active) return
         setBookings(bookingRows.map(mapBookingRow))
+        setAdminBookings(adminRows.map(mapAdminBookingRow))
         setPitches(pitchRows)
         setBooking(current => ({
           ...current,
@@ -106,7 +118,7 @@ function App() {
     }
     loadDashboard()
     return () => { active = false }
-  }, [token])
+  }, [token,user?.role])
 
   useEffect(() => {
     if (token && user && window.location.pathname === '/') {
@@ -160,7 +172,25 @@ function App() {
     } finally { setBusy(false) }
   }
 
-  if (token && user) return <Dashboard user={user} bookings={bookings} pitches={pitches} dataLoading={dataLoading} busy={busy} query={query} setQuery={setQuery} onLogout={logout} booking={booking} setBooking={setBooking} submitBooking={submitBooking} notice={notice} setNotice={setNotice}/>
+  async function reviewBooking(id,status) {
+    setBusy(true); setNotice('')
+    try {
+      const headers = {Authorization:`Bearer ${token}`,'Content-Type':'application/json'}
+      await apiRequest(`/admin/bookings/${id}/status`, {
+        method:'PATCH',
+        headers,
+        body:JSON.stringify({status})
+      })
+      const label=status.charAt(0).toUpperCase()+status.slice(1)
+      setAdminBookings(current=>current.map(item=>item.id===id?{...item,status:label}:item))
+      setBookings(current=>current.map(item=>item.id===id?{...item,status:label}:item))
+      setNotice(`Booking ${label.toLowerCase()}.`)
+    } catch(err) {
+      setNotice(err.message || 'Could not update booking request.')
+    } finally { setBusy(false) }
+  }
+
+  if (token && user) return <Dashboard user={user} bookings={bookings} adminBookings={adminBookings} pitches={pitches} dataLoading={dataLoading} busy={busy} query={query} setQuery={setQuery} onLogout={logout} booking={booking} setBooking={setBooking} submitBooking={submitBooking} reviewBooking={reviewBooking} notice={notice} setNotice={setNotice}/>
   return <main className="landing">
     <div className="skywash"/>
     <header className="topbar"><Brand/><div className="slogan">Book <i>•</i> Play <i>•</i> Enjoy</div><a className="help" href="mailto:support@upsa.edu.gh"><Headphones size={19}/> Need Help?</a></header>
@@ -217,10 +247,38 @@ function BookingTable({rows,loading,query,onView,emptyMessage}) {
     {loading?<tr><td colSpan="6" className="table-empty">Loading bookings…</td></tr>:rows.length?rows.map(b=><tr key={b.id}><td>{b.pitch}</td><td>{b.date}</td><td>{b.time}</td><td>{b.team||'—'}</td><td><span className={`table-status ${b.status.toLowerCase()}`}>{b.status}</span></td><td><button type="button" className="view-booking" onClick={()=>onView(b)}>View</button></td></tr>):<tr><td colSpan="6" className="table-empty">{query?'No bookings match your search.':emptyMessage}</td></tr>}
   </tbody></table></div>
 }
-function Dashboard({user,bookings,pitches,dataLoading,busy,query,setQuery,onLogout,booking,setBooking,submitBooking,notice,setNotice}) {
-  const [activeNav,setActiveNav]=useState(()=>sectionForPath(window.location.pathname))
+function AdminBookingTable({rows,loading,busy,onReview,query}) {
+  return <div className="booking-table-wrap"><table className="upcoming-table admin-booking-table"><thead><tr><th>Requester</th><th>Pitch</th><th>Team</th><th>Date</th><th>Time</th><th>Status</th><th>Review</th></tr></thead><tbody>
+    {loading?<tr><td colSpan="7" className="table-empty">Loading booking requests…</td></tr>:rows.length?rows.map(item=><tr key={item.id}>
+      <td><div className="admin-requester"><strong>{item.requester}</strong><small>{item.email}</small></div></td>
+      <td>{item.pitch}</td><td>{item.team||'—'}</td><td>{item.date}</td><td>{item.time}</td>
+      <td><span className={`table-status ${item.status.toLowerCase()}`}>{item.status}</span></td>
+      <td>{item.status==='Pending'?<div className="booking-review-actions">
+        <button type="button" className="confirm-booking" disabled={busy} onClick={()=>onReview(item.id,'confirmed')}><CheckCircle2 size={14}/>Confirm</button>
+        <button type="button" className="reject-booking" disabled={busy} onClick={()=>onReview(item.id,'rejected')}><X size={14}/>Reject</button>
+      </div>:<span className="reviewed-label">Reviewed</span>}</td>
+    </tr>):<tr><td colSpan="7" className="table-empty">{query?'No requests match your search.':'No booking requests yet.'}</td></tr>}
+  </tbody></table></div>
+}
+function AdminBookingsPage({bookings,loading,busy,query,setQuery,onReview}) {
+  const rows=bookings.filter(item=>`${item.requester} ${item.email} ${item.pitch} ${item.team} ${item.date} ${item.status}`.toLowerCase().includes(query.toLowerCase()))
+  const pendingCount=bookings.filter(item=>item.status==='Pending').length
+  return <section className="dashboard-page">
+    <PageHeading eyebrow="ADMINISTRATION" title="Booking Requests" description="Review requests from all users and confirm or reject pending bookings."/>
+    <section className="dashboard-card page-table-card admin-bookings-card">
+      <div className="page-table-toolbar"><span>{loading?'Loading…':`${pendingCount} pending · ${bookings.length} total`}</span><label className="booking-search"><Search size={15}/><input placeholder="Search requests" value={query} onChange={e=>setQuery(e.target.value)}/></label></div>
+      <AdminBookingTable rows={rows} loading={loading} busy={busy} onReview={onReview} query={query}/>
+    </section>
+  </section>
+}
+function Dashboard({user,bookings,adminBookings,pitches,dataLoading,busy,query,setQuery,onLogout,booking,setBooking,submitBooking,reviewBooking,notice,setNotice}) {
+  const [activeNav,setActiveNav]=useState(()=>{
+    const section=sectionForPath(window.location.pathname)
+    return section==='Booking Requests'&&user.role!=='admin'?'Dashboard':section
+  })
   const [sidebarOpen,setSidebarOpen]=useState(false)
-  const pendingCount=bookings.filter(b=>b.status==='Pending').length
+  const visibleBookings=user.role==='admin'?adminBookings:bookings
+  const pendingCount=visibleBookings.filter(b=>b.status==='Pending').length
   function bookingEnd(b) {
     const [year,month,day]=b.dateValue.split('-').map(Number)
     const [hour,minute,second]=b.endValue.split(':').map(Number)
@@ -248,8 +306,12 @@ function Dashboard({user,bookings,pitches,dataLoading,busy,query,setQuery,onLogo
     {label:'Notifications',icon:<Bell size={19}/>},
     {label:'Profile',icon:<UserRound size={19}/>}
   ]
+  if(user.role==='admin') navItems.push({label:'Booking Requests',icon:<ShieldCheck size={19}/>} )
   useEffect(()=>{
-    const onPopState=()=>setActiveNav(sectionForPath(window.location.pathname))
+    const onPopState=()=>{
+      const section=sectionForPath(window.location.pathname)
+      setActiveNav(section==='Booking Requests'&&user.role!=='admin'?'Dashboard':section)
+    }
     const closeOnDesktop=()=>{if(window.innerWidth>850) setSidebarOpen(false)}
     const closeOnEscape=event=>{if(event.key==='Escape') setSidebarOpen(false)}
     window.addEventListener('popstate',onPopState)
@@ -260,8 +322,9 @@ function Dashboard({user,bookings,pitches,dataLoading,busy,query,setQuery,onLogo
       window.removeEventListener('resize',closeOnDesktop)
       window.removeEventListener('keydown',closeOnEscape)
     }
-  },[])
+  },[user.role])
   function navigateTo(section) {
+    if(section==='Booking Requests'&&user.role!=='admin') return
     setActiveNav(section)
     setSidebarOpen(false)
     const path=sectionPaths[section]
@@ -375,6 +438,7 @@ function Dashboard({user,bookings,pitches,dataLoading,busy,query,setQuery,onLogo
             <BookingTable rows={bookingRows} loading={dataLoading} query={query} onView={showBookingDetails} emptyMessage={activeNav==='Booking History'?'No booking history yet.':'No upcoming bookings yet.'}/>
           </section>
         </section>}
+        {activeNav==='Booking Requests'&&user.role==='admin'&&<AdminBookingsPage bookings={adminBookings} loading={dataLoading} busy={busy} query={query} setQuery={setQuery} onReview={reviewBooking}/>}
         {activeNav==='Notifications'&&<section className="dashboard-page">
           <PageHeading eyebrow="UPDATES" title="Notifications" description="Stay up to date with the status of your pitch bookings."/>
           {bookings.length?<div className="notification-list">{[...bookings].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)).map(item=><article className="dashboard-card notification-item" key={item.id}>

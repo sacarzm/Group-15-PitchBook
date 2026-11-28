@@ -3,6 +3,7 @@ import cors from 'cors'
 import dotenv from 'dotenv'
 import authRoutes from './routes/auth.js'
 import bookingRoutes from './routes/bookings.js'
+import adminRoutes from './routes/admin.js'
 import pitchRoutes from './routes/pitches.js'
 import {pool} from './db.js'
 dotenv.config()
@@ -21,6 +22,7 @@ app.get('/api/health',async(req,res)=>{
 })
 app.use('/api/auth',authRoutes)
 app.use('/api/bookings',bookingRoutes)
+app.use('/api/admin',adminRoutes)
 app.use('/api/pitches',pitchRoutes)
 app.use((req,res)=>res.status(404).json({message:'API route not found.'}))
 const port=Number(process.env.PORT||5000)
